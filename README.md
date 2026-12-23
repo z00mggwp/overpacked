@@ -1,3 +1,5 @@
+> **Note:** This project is no longer actively developed. The code and releases stay available.
+
 # overpacked
 
 Which dependencies does your Swift package not need?
