@@ -83,7 +83,12 @@ public func check(_ all: Workspace) throws -> Report {
 
     func line(of name: String, in target: String?) -> Int {
         var start = 0
-        if let target, let i = manifestLines.firstIndex(where: { $0.contains("arget(") && $0.contains("\"\(target)\"") }) ?? manifestLines.lastIndex(where: { $0.contains("name: \"\(target)\"") }) { start = i }
+        // ".target(" stands in front of the name, on the same line or on the one before
+        if let target, let i = manifestLines.indices.first(where: { i in
+            guard let name = manifestLines[i].range(of: "name: \"\(target)\"") else { return false }
+            let before = manifestLines[i][..<name.lowerBound]
+            return before.contains("arget(") || (before.allSatisfy(\.isWhitespace) && i > 0 && manifestLines[i - 1].contains("arget("))
+        }) { start = i }
         for i in start ..< max(start, manifestLines.count) where manifestLines[i].contains("\"\(name)\"") && !(target != nil && i == start && name == target) { return i + 1 }
         return target == nil ? 1 : start + 1
     }
@@ -139,7 +144,7 @@ public func check(_ all: Workspace) throws -> Report {
             } else {
                 source = "Add \"\(home.target)\""
             }
-            findings.append(Finding(kind: .missing, target: target.name, name: module, package: home.package, file: file, line: spot.line, text: "\(target.name) imports \(module), but does not ask for it. It works only because something else brings it. \(source)"))
+            findings.append(Finding(kind: .missing, target: target.name, name: module, package: home.package, file: file, line: spot.line, text: "\(target.name) imports \(module) without asking for it. \(source)"))
         }
     }
 
@@ -174,7 +179,7 @@ public func words(_ report: Report, colour: Bool) -> String {
     func paint(_ code: String, _ text: String) -> String { colour ? "\u{1b}[\(code)m\(text)\u{1b}[0m" : text }
     var out = "\n"
     let titles: [(Finding.Kind, String, String)] = [
-        (.package, "Downloaded for nothing", "31"), (.unused, "Asked for and not used", "33"), (.missing, "Works by accident", "36"),
+        (.package, "Downloaded for nothing", "31"), (.unused, "Asked for and not used", "33"), (.missing, "Works only because something else brings it", "36"),
     ]
     for (kind, title, code) in titles {
         let list = report.findings.filter { $0.kind == kind }
