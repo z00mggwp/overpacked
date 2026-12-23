@@ -1,0 +1,39 @@
+name: CI
+on:
+  push:
+    branches: [main]
+    tags: ['v*.*.*']
+  pull_request:
+permissions: { contents: read }
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix: { swift: ['5.9', '6.0', '6.2'] }
+    name: Swift ${{ matrix.swift }}
+    runs-on: ubuntu-latest
+    container: swift:${{ matrix.swift }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift build 2>&1 | tail -40; test -x .build/debug/overpacked
+      - run: swift test 2>&1 | tail -40; test ${PIPESTATUS[0]} = 0
+        shell: bash
+      - run: .build/debug/overpacked
+  real:
+    name: real packages
+    runs-on: ubuntu-latest
+    container: swift:6.2
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift build -c release 2>&1 | tail -5
+      - shell: bash
+        run: |
+          cp .build/release/overpacked /usr/local/bin/
+          for r in vapor/vapor vapor/fluent apple/swift-nio apple/swift-argument-parser realm/SwiftLint hummingbird-project/hummingbird pointfreeco/swift-composable-architecture apple/swift-openapi-generator nicklockwood/SwiftFormat swift-server/async-http-client; do
+            (
+              git clone -q --depth 1 https://github.com/$r /tmp/$r
+              { echo "REAL == $r"; timeout 240 overpacked /tmp/$r 2>&1; echo "exit $?"; } | sed 's/^/REAL /' > /tmp/$(basename $r).txt
+            ) &
+          done
+          wait
+          cat /tmp/*.txt
