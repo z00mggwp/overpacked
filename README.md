@@ -51,7 +51,17 @@ It ends with 1 if it finds something:
 
 ## Does it tell the truth?
 
-The workflow [Proof](.github/workflows/proof.yml) takes real packages, does everything that overpacked says, and builds them with all their tests. In SwiftLint, 11 dependencies of targets could go. SwiftFormat, Fluent and others are clean.
+The workflow [Proof](.github/workflows/proof.yml) takes real packages, does everything that overpacked says, and builds them with all their tests. This is what it could delete, and all of them still build on Linux:
+
+| Package | Dependencies of targets that nothing uses |
+|---|---|
+| SwiftLint | 11 |
+| Vapor | 6 |
+| Hummingbird | 3 |
+| AsyncHTTPClient | 1 |
+| Fluent, Swift OpenAPI Generator | 0 |
+
+One of the 11 in SwiftLint is only for macOS, which this proof does not cover.
 
 It understands modules that pass on others with `@_exported import`, `#if canImport`, modules of C and Objective-C, plugins, macros and resources.
 
