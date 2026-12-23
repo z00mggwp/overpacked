@@ -117,7 +117,9 @@ public func check(_ all: Workspace) throws -> Report {
             guard let (package, product) = find(need) else { continue }
             let modules = product.targets.reduce(into: Set<String>()) { $0.formUnion(all.packages[package]?.targets[$1]?.modules ?? []) }
             asked.formUnion(modules)
-            let isUsed = !product.isLibrary || !modules.isDisjoint(with: imported) || target.files.isEmpty
+            // A module can be an empty shell that only passes on another one
+            let brings = modules.reduce(into: modules) { $0.formUnion(exported(by: $1)) }
+            let isUsed = !product.isLibrary || !brings.isDisjoint(with: imported) || target.files.isEmpty
             if isUsed {
                 used.insert(package)
             } else {
@@ -158,13 +160,20 @@ public func check(_ all: Workspace) throws -> Report {
         return out
     }
     let direct = root.asksFor.filter { all.packages[$0] != nil }
-    let needed = reach(direct.filter(used.contains))
-    for id in direct.sorted() where !used.contains(id) {
+    let needed = reach(direct.filter { used.contains($0) || all.packages[$0]?.isTool == true })
+    for id in direct.sorted() where !used.contains(id) && all.packages[id]?.isTool != true {
         let others = reach(direct.filter { $0 != id })
         let drags = needed.contains(id) ? [] : reach([id]).subtracting(others).subtracting([id]).sorted()
         var text = "No target uses anything of \(id)"
         if needed.contains(id) { text += ". Another package needs it, so it is downloaded anyway" }
         findings.append(Finding(kind: .package, target: "", name: id, package: id, file: "Package.swift", line: packageLine(id, manifestLines), text: text, drags: drags))
+    }
+    // "overpacked:ignore" in a comment on the same line
+    var texts: [String: [Substring]] = [:]
+    findings.removeAll { one in
+        if texts[one.file] == nil { texts[one.file] = ((try? String(contentsOf: root.folder.appendingPathComponent(one.file), encoding: .utf8)) ?? "").split(separator: "\n", omittingEmptySubsequences: false) }
+        let lines = texts[one.file]!
+        return one.line <= lines.count && lines[one.line - 1].contains("overpacked:ignore")
     }
     let order: [Finding.Kind] = [.package, .unused, .missing]
     findings.sort { (order.firstIndex(of: $0.kind)!, $0.target, $0.name) < (order.firstIndex(of: $1.kind)!, $1.target, $1.name) }

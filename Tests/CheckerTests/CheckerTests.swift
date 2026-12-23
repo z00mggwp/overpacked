@@ -49,12 +49,16 @@ final class CheckerTests: XCTestCase {
         try write("deep/Sources/Deep/a.swift", "public let deep = 1\n")
         try package("heavy", dependencies: ".package(path: \"../deep\")", products: ".library(name: \"Heavy\", targets: [\"Heavy\"])", targets: ".target(name: \"Heavy\", dependencies: [.product(name: \"Deep\", package: \"deep\")])")
         try write("heavy/Sources/Heavy/a.swift", "import Deep\npublic let heavy = deep\n")
-        try package("kit", products: ".library(name: \"Kit\", targets: [\"Kit\"]), .library(name: \"KitCore\", targets: [\"KitCore\"]), .library(name: \"KitExtra\", targets: [\"KitExtra\"])",
-                    targets: ".target(name: \"KitCore\"), .target(name: \"KitExtra\"), .target(name: \"KitInner\"), .target(name: \"Kit\", dependencies: [\"KitCore\", \"KitInner\"])")
+        try package("kit", products: ".library(name: \"Kit\", targets: [\"Kit\"]), .library(name: \"KitCore\", targets: [\"KitCore\"]), .library(name: \"KitExtra\", targets: [\"KitExtra\"]), .library(name: \"Shell\", targets: [\"Shell\"]), .library(name: \"Linked\", targets: [\"Linked\"])",
+                    targets: ".target(name: \"Linked\"), .target(name: \"Shell\", dependencies: [\"KitCore\"]), .target(name: \"KitCore\"), .target(name: \"KitExtra\"), .target(name: \"KitInner\"), .target(name: \"Kit\", dependencies: [\"KitCore\", \"KitInner\"])")
         try write("kit/Sources/KitCore/a.swift", "public let core = 1\n")
         try write("kit/Sources/KitInner/a.swift", "public let inner = 1\n")
         try write("kit/Sources/KitExtra/a.swift", "public let extra = 1\n")
         try write("kit/Sources/Kit/a.swift", "@_exported import KitCore\nimport KitInner\npublic let kit = core\n")
+        try write("kit/Sources/Linked/a.swift", "public let linked = 1\n")
+        // Nobody imports Shell. It passes on KitCore, so it counts as used
+        try write("kit/Sources/Shell/a.swift", "@_exported import KitCore\n")
+        try write("app/Sources/App/Examples/example.swift", "import KitExtra\nimport Heavy\n")
         try write("app/Package.swift", """
         // swift-tools-version:5.9
         import PackageDescription
@@ -73,7 +77,10 @@ final class CheckerTests: XCTestCase {
                         .product(name: "Heavy", package: "heavy"),
                         .product(name: "Kit", package: "kit"),
                         .product(name: "KitExtra", package: "kit"),
-                    ]
+                        .product(name: "Shell", package: "kit"),
+                        .product(name: "Linked", package: "kit"), // overpacked:ignore
+                    ],
+                    resources: [.copy("Examples")]
                 ),
                 .testTarget(name: "AppTests", dependencies: ["App"]),
             ]

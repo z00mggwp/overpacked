@@ -43,6 +43,9 @@ struct Manifest {
     var folder: URL
     var targets: [String: Target] = [:]
     var products: [String: Product] = [:]
+    /// Only for the command line, like swift-docc-plugin
+    var isTool: Bool { !products.isEmpty && !products.values.contains { $0.isLibrary } }
+
     /// Identities of the packages it asks for
     var asksFor: [String] = []
 
@@ -61,7 +64,9 @@ struct Manifest {
                 if let a = d["product"] as? [Any], let n = a.first as? String { needs.append(.product(n, package: a.count > 1 ? a[1] as? String : nil)) }
             }
             let at = Manifest.place(of: name, type: type, path: t["path"] as? String, in: folder)
-            let excluded = (t["exclude"] as? [String] ?? []).map { at.appendingPathComponent($0).standardizedFileURL.path }
+            // Resources are copied, not compiled, even if they end with .swift
+            let resources = (t["resources"] as? [[String: Any]] ?? []).compactMap { $0["path"] as? String }
+            let excluded = ((t["exclude"] as? [String] ?? []) + resources).map { at.appendingPathComponent($0).standardizedFileURL.path }
             let only = (t["sources"] as? [String])?.map { at.appendingPathComponent($0).standardizedFileURL.path }
             var target = Target(name: name, type: type, needs: needs, folder: at, files: type == "binary" ? [] : Manifest.sources(in: at, excluded: excluded, only: only), hasPlugins: !((t["pluginUsages"] as? [Any])?.isEmpty ?? true))
             target.modules = Manifest.modules(of: target, headers: t["publicHeadersPath"] as? String)
@@ -97,7 +102,7 @@ struct Manifest {
         var out: [URL] = []
         func inside(_ path: String, _ list: [String]) -> Bool { list.contains { path == $0 || path.hasPrefix($0 + "/") } }
         for case let file as URL in all {
-            if file.lastPathComponent == ".build" { all.skipDescendants(); continue }
+            if file.lastPathComponent == ".build" || ["docc", "bundle", "xcassets"].contains(file.pathExtension) { all.skipDescendants(); continue }
             guard endings.contains(file.pathExtension.lowercased()) else { continue }
             let path = file.standardizedFileURL.path
             if inside(path, excluded) || (only.map { !inside(path, $0) } ?? false) { continue }

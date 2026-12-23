@@ -9,7 +9,7 @@ jobs:
   test:
     strategy:
       fail-fast: false
-      matrix: { swift: ['5.9', '6.0', '6.2'] }
+      matrix: { swift: ['5.9', '6.0', '6.2', 'latest'] }
     name: Swift ${{ matrix.swift }}
     runs-on: ubuntu-latest
     container: swift:${{ matrix.swift }}
@@ -22,7 +22,7 @@ jobs:
   real:
     name: real packages
     runs-on: ubuntu-latest
-    container: swift:6.2
+    container: swift:latest
     steps:
       - uses: actions/checkout@v4
       - run: swift build -c release 2>&1 | tail -5

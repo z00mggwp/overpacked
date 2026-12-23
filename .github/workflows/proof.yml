@@ -14,7 +14,7 @@ jobs:
         repo: [realm/SwiftLint, vapor/vapor, vapor/fluent, hummingbird-project/hummingbird, swift-server/async-http-client, apple/swift-openapi-generator]
     name: ${{ matrix.repo }}
     runs-on: ubuntu-latest
-    container: swift:6.2
+    container: swift:latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -26,7 +26,7 @@ jobs:
           sed 's/^/REAL /' /tmp/out.txt
           cd /tmp/real
           # Only lines with nothing but the dependency on them can be deleted like this
-          sed -n '/^Asked for/,/^$/p' /tmp/out.txt | grep -o 'Package.swift:[0-9]*' | cut -d: -f2 | sort -rnu > /tmp/lines
+          sed -n '/^Asked for/,/^$/p' /tmp/out.txt | grep -o 'Package.swift:[0-9]*' | cut -d: -f2 | sort -rnu > /tmp/lines || true
           N=0
           for L in $(cat /tmp/lines); do
             if sed -n "${L}p" Package.swift | grep -qE '^ *(\.(product|target|byName)\([^()]*(\([^()]*\))?[^()]*\)|"[^"]*"),? *(//.*)?$'; then
