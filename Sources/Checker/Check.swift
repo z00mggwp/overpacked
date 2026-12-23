@@ -142,7 +142,7 @@ public func check(_ all: Workspace) throws -> Report {
                 used.insert(package)
                 let products = all.packages[package]?.products.values.filter { $0.isLibrary && $0.targets.contains(home.target) }.map(\.name).sorted() ?? []
                 if products.isEmpty { source = "It is an inner part of \(package), which offers no product for it" }
-                else { source = "Add .product(name: \"\(products.contains(module) ? module : products[0])\", package: \"\(package)\")" }
+                else { source = "Add .product(name: \"\(products.contains(module) ? module : products[0])\", package: \"\(package)\")" + (root.asksFor.contains(package) ? "" : " and \(all.requests[package] ?? "the package \(package)")") }
             } else {
                 source = "Add \"\(home.target)\""
             }

@@ -155,6 +155,8 @@ func run(_ words: [String]) throws -> Data {
 public struct Workspace {
     var root: Manifest
     var packages: [String: Manifest] = [:]
+    /// How Package.swift would ask for a package
+    var requests: [String: String] = [:]
 
     public init(folder: URL) throws {
         let folder = folder.standardizedFileURL
@@ -165,12 +167,13 @@ public struct Workspace {
         let tree = try run(["swift", "package", "--package-path", path, "show-dependencies", "--format", "json"])
         // Before the JSON there may be lines about downloading
         guard let start = tree.firstIndex(of: UInt8(ascii: "{")), let json = try JSONSerialization.jsonObject(with: tree[start...]) as? [String: Any] else { throw Failure("swift package show-dependencies said something strange") }
-        var places: [String: String] = [:]
+        var places: [String: String] = [:], asks: [String: String] = [:]
         func walk(_ node: [String: Any]) {
             for next in node["dependencies"] as? [[String: Any]] ?? [] {
                 guard let id = (next["identity"] as? String)?.lowercased(), let path = next["path"] as? String else { continue }
                 if places[id] == nil {
                     places[id] = path
+                    if let url = next["url"] as? String, let version = next["version"] as? String, version.first?.isNumber == true { asks[id] = ".package(url: \"\(url)\", from: \"\(version)\")" }
                 }
                 walk(next)
             }
@@ -197,6 +200,7 @@ public struct Workspace {
         queue.waitUntilAllOperationsAreFinished()
         if let problem { throw problem }
         packages = found
+        requests = asks
     }
 
     init(root: Manifest, packages: [Manifest]) {
