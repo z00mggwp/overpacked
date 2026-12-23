@@ -1,4 +1,4 @@
-# Takes a real package, deletes every line that overpacked calls unused, and builds it with all tests.
+# Takes a real package, does everything that overpacked says, and builds it with all tests.
 # If a dependency was needed after all, the build fails.
 name: Proof
 on:
@@ -24,17 +24,12 @@ jobs:
           git clone -q --depth 1 https://github.com/${{ matrix.repo }} /tmp/real
           .build/release/overpacked /tmp/real > /tmp/out.txt || test $? = 1
           sed 's/^/REAL /' /tmp/out.txt
+          perl .github/proof.pl /tmp/out.txt /tmp/real/Package.swift
           cd /tmp/real
-          # Only lines with nothing but the dependency on them can be deleted like this
-          sed -n '/^Asked for/,/^$/p' /tmp/out.txt | grep -o 'Package.swift:[0-9]*' | cut -d: -f2 | sort -rnu > /tmp/lines || true
-          N=0
-          for L in $(cat /tmp/lines); do
-            if sed -n "${L}p" Package.swift | grep -qE '^ *(\.(product|target|byName)\([^()]*(\([^()]*\))?[^()]*\)|"[^"]*"),? *(//.*)?$'; then
-              echo "PROOF without $(sed -n "${L}p" Package.swift | xargs -0 echo)"
-              sed -i "${L}d" Package.swift; N=$((N+1))
-            else echo "PROOF skipped: $(sed -n "${L}p" Package.swift)"; fi
-          done
-          if [ $N = 0 ]; then echo "PROOF nothing to delete"; exit 0; fi
-          # A clean build, and only what is asked for may be seen
-          if swift build --build-tests > /tmp/build.txt 2>&1; then echo "PROOF builds without $N"
-          else grep -E 'error:' /tmp/build.txt | sort -u | head -20 | sed 's/^/PROOF /'; exit 1; fi
+          if swift build --build-tests > /tmp/build.txt 2>&1; then echo "PROOF it builds"
+          else
+            grep -E 'error:' /tmp/build.txt | sort -u | head -20 | sed 's/^/PROOF /'
+            # Is it broken without the changes as well?
+            git checkout -q Package.swift; swift build --build-tests > /tmp/before.txt 2>&1 && exit 1
+            echo "PROOF it did not build before either"; grep -E 'error:' /tmp/before.txt | sort -u | head -5 | sed 's/^/PROOF before: /'
+          fi
